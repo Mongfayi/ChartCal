@@ -62,8 +62,15 @@ func decoderLabel(for url: URL) -> String? {
     return v.hasPrefix("9") ? "Core Image RAW 9（\(v)，线性）" : "Core Image RAW \(v)"
 }
 
+/// 只有真正的 RAW 文件才走 CIRAWFilter（CIRAWFilter 对普通图片也可能构造成功）。
+func isRawFile(_ url: URL) -> Bool {
+    guard let t = UTType(filenameExtension: url.pathExtension.lowercased()) else { return false }
+    return t.conforms(to: .rawImage)
+}
+
 func rawFilter(for url: URL) -> CIRAWFilter? {
-    CIRAWFilter(imageURL: url)
+    guard isRawFile(url) else { return nil }
+    return CIRAWFilter(imageURL: url)
 }
 
 func configureRawFilter(_ f: CIRAWFilter, linear: Bool) {
@@ -81,6 +88,15 @@ func configureRawFilter(_ f: CIRAWFilter, linear: Bool) {
     }
 }
 
+/// 非 RAW 图像（JPEG/PNG/TIFF）：解码、摆正、并转成线性光，
+/// 与 RAW 路径送进管线的数据处在同一空间。
+func linearCIImage(url: URL) -> CIImage? {
+    guard var ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else { return nil }
+    ci = ci.transformed(by: CGAffineTransform(translationX: -ci.extent.origin.x,
+                                              y: -ci.extent.origin.y))
+    return ci
+}
+
 /// Image as CIImage in display orientation.
 func sourceImage(url: URL) -> CIImage? {
     if let f = rawFilter(for: url) {
@@ -90,9 +106,7 @@ func sourceImage(url: URL) -> CIImage? {
                                                           y: -img.extent.origin.y))
         }
     }
-    guard let img = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else { return nil }
-    return img.transformed(by: CGAffineTransform(translationX: -img.extent.origin.x,
-                                                  y: -img.extent.origin.y))
+    return linearCIImage(url: url)
 }
 
 /// 共享的 CIContext：只在线性光色彩空间工作。
@@ -226,10 +240,9 @@ func renderCorrected(url: URL, profile: CCMProfile, mode: OutputMode) throws -> 
         guard let cg = encodeWithTone(lin, mode: mode) else { throw CalError.message("编码失败") }
         return cg
     }
-    guard var ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else {
+    guard let ci = linearCIImage(url: url) else {
         throw CalError.message("无法打开 \(url.lastPathComponent)")
     }
-    ci = ci.transformed(by: CGAffineTransform(translationX: -ci.extent.origin.x, y: -ci.extent.origin.y))
     let f = colorMatrixFilter(A: profile.A, b: profile.b, s: scale)
     f.setValue(ci, forKey: kCIInputImageKey)
     guard let out = f.outputImage else { throw CalError.message("渲染失败") }
@@ -314,16 +327,16 @@ func previewImage(url: URL, profile: CCMProfile?, mode: OutputMode, maxDim: Int 
         guard let cg = encodeWithTone(lin, mode: mode) else { throw CalError.message("编码失败") }
         return cg
     }
-    guard var ci = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else {
+    guard let ci = linearCIImage(url: url) else {
         throw CalError.message("无法打开 \(url.lastPathComponent)")
     }
-    ci = ci.transformed(by: CGAffineTransform(translationX: -ci.extent.origin.x, y: -ci.extent.origin.y))
+    var img = ci
     if let p = profile {
         let m = colorMatrixFilter(A: p.A, b: p.b, s: scale)
-        m.setValue(ci, forKey: kCIInputImageKey)
-        if let o = m.outputImage { ci = o }
+        m.setValue(img, forKey: kCIInputImageKey)
+        if let o = m.outputImage { img = o }
     }
-    let lin = try renderLinearImage(ci, maxDim: maxDim)
+    let lin = try renderLinearImage(img, maxDim: maxDim)
     guard let cg = encodeWithTone(lin, mode: mode) else { throw CalError.message("编码失败") }
     return cg
 }

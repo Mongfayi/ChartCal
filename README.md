@@ -17,9 +17,12 @@ open ChartCal.command        # 首次会自动编译（约 1 分钟）
 ```
 
 或把照片直接拖到 `ChartCal.command` 上：`./ChartCal.command ~/Downloads/IMG_7509.DNG`
+（仓库自带一张合成示意图 `docs/sample.png`，可以直接拖进去试）
 
 环境要求：macOS 13+，已执行 `xcode-select --install`。
 
 ## 许可
 
 MIT
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
