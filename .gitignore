@@ -1,0 +1,19 @@
+# 编译产物
+bin/
+build/
+
+# 运行时
+tmp/
+output/
+*.log
+
+# Xcode / SwiftPM
+.build/
+*.xcuserstate
+xcuserdata/
+
+# 系统
+.DS_Store
+
+# 内部审查报告（不随仓库发布）
+docs/brooks-review.md
